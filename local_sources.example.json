@@ -1,0 +1,9 @@
+[
+  {
+    "name": "my-private-source",
+    "url": "https://example.com/your-private-subscription.m3u",
+    "enabled": false,
+    "priority": 0,
+    "verify": false
+  }
+]

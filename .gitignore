@@ -1,0 +1,13 @@
+# Private/local sources (NEVER commit personal paid tokens!)
+local_sources.json
+*.local.json
+*.secret*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS
+.DS_Store
+*.log
