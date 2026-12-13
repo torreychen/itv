@@ -4,20 +4,28 @@
     "https://epg.pw/xmltv/epg_CN.xml.gz",
     "https://epg.pw/xmltv/epg_HK.xml.gz",
     "https://epg.pw/xmltv/epg_TW.xml.gz",
-    "https://epg.pw/xmltv/epg_GB.xml.gz"
+    "https://epg.pw/xmltv/epg_GB.xml.gz",
+    "https://epg.pw/xmltv/epg_US.xml.gz",
+    "https://epg.pw/xmltv/epg_JP.xml.gz",
+    "https://epg.pw/xmltv/epg_KR.xml.gz"
   ],
   "logo_fallback_template": "https://raw.githubusercontent.com/fanmingming/live/main/tv/{tvg_id}.png",
   "network": {
     "ipv4_only": false,
-    "timeout_sec": 6,
-    "concurrency": 50,
-    "max_sources_per_channel": 2,
+    "timeout_sec": 5,
+    "concurrency": 45,
+    "min_speed_kbps": 250,
+    "max_startup_ms": 3000,
+    "bbc_max_startup_ms": 2800,
+    "bbc_min_speed_kbps": 300,
+    "segment_sample_bytes": 262144,
     "verify_streams": true,
     "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) APTV/1.0"
   },
   "sources": [
     {
       "name": "fanmingming-ipv6",
+      "bucket": "备用源 · 移动IPv6",
       "url": "https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u",
       "enabled": true,
       "priority": 1,
@@ -25,13 +33,31 @@
     },
     {
       "name": "suxuang-ipv6",
+      "bucket": "备用源 · 移动IPv6",
       "url": "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv6.m3u",
       "enabled": true,
       "priority": 1,
       "verify": true
     },
     {
+      "name": "vbskycn-ipv6",
+      "bucket": "备用源 · 移动IPv6",
+      "url": "https://live.zbds.top/tv/iptv6.m3u",
+      "enabled": true,
+      "priority": 1,
+      "verify": true
+    },
+    {
+      "name": "vbskycn-ipv4",
+      "bucket": "备用源 · 国内公网(vbskycn)",
+      "url": "https://live.zbds.top/tv/iptv4.m3u",
+      "enabled": true,
+      "priority": 2,
+      "verify": true
+    },
+    {
       "name": "suxuang-ipv4",
+      "bucket": "备用源 · 国内公网(suxuang)",
       "url": "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
       "enabled": true,
       "priority": 2,
@@ -39,6 +65,7 @@
     },
     {
       "name": "Guovin-iptv-api",
+      "bucket": "备用源 · 国内公网(Guovin)",
       "url": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u",
       "enabled": true,
       "priority": 3,
@@ -46,23 +73,44 @@
     },
     {
       "name": "Kimentanm-aptv",
+      "bucket": "备用源 · 国内公网(Kimentanm)",
       "url": "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
+      "enabled": true,
+      "priority": 3,
+      "verify": true
+    },
+    {
+      "name": "Free-TV-IPTV",
+      "bucket": "备用源 · 海外官方(Free-TV)",
+      "url": "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8",
+      "enabled": true,
+      "priority": 2,
+      "verify": true
+    },
+    {
+      "name": "iptv-org-jp",
+      "bucket": "备用源 · 海外(iptv-org)",
+      "country_hint": "JP",
+      "url": "https://iptv-org.github.io/iptv/countries/jp.m3u",
       "enabled": true,
       "priority": 4,
       "verify": true
     },
     {
-      "name": "YanG-Gather",
-      "url": "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
+      "name": "iptv-org-kr",
+      "bucket": "备用源 · 海外(iptv-org)",
+      "country_hint": "KR",
+      "url": "https://iptv-org.github.io/iptv/countries/kr.m3u",
       "enabled": true,
-      "priority": 5,
+      "priority": 4,
       "verify": true
     },
     {
       "name": "iptv-org-index",
+      "bucket": "备用源 · 海外(iptv-org)",
       "url": "https://iptv-org.github.io/iptv/index.m3u",
       "enabled": true,
-      "priority": 6,
+      "priority": 5,
       "verify": true
     }
   ],

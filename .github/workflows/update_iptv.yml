@@ -1,8 +1,8 @@
-name: Update IPTV Playlist
+name: Update Cloud IPv4 IPTV Playlist
 
 on:
   schedule:
-    # 每 6 小时自动抓取、测速并更新 M3U 订阅
+    # 每 6 小时自动更新纯 IPv4 云端备用订阅（不覆盖本地北京移动 IPv6 主订阅）
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
@@ -21,16 +21,16 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Build and verify IPTV playlists
-        run: python3 build_iptv.py --ipv4-only
+      - name: Build and deep-verify Cloud IPv4 IPTV playlists
+        run: python3 build_iptv.py --ipv4-only --output-prefix iptv_cloud_v4
 
-      - name: Commit updated playlists
+      - name: Commit updated cloud playlists
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add output/iptv.m3u output/iptv_single.m3u output/report.md
+          git add output/iptv_cloud_v4.m3u output/iptv_cloud_v4_single.m3u output/iptv_cloud_v4_report.md
           if ! git diff --cached --quiet; then
-            git commit -m "chore: auto-update IPTV playlists ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git commit -m "chore: auto-update cloud IPv4 IPTV playlists ($(date -u +'%Y-%m-%d %H:%M UTC'))"
             git push
           else
             echo "No playlist changes to commit."
