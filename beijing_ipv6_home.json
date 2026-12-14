@@ -1,0 +1,50 @@
+[
+  {
+    "name": "BRTV体育休闲",
+    "tvg_id": "BRTV体育休闲",
+    "logo": "https://live.fanmingming.cn/tv/北京体育休闲.png",
+    "url": "http://[2409:8087:1:20:20::29]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226438/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7EeVAybrHg955d_IRT9e_uHQ%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNMLCKqkSfuGOusJwBMwlCbz%2CEND"
+  },
+  {
+    "name": "BRTV新闻",
+    "tvg_id": "BRTV新闻",
+    "logo": "https://live.fanmingming.cn/tv/北京新闻.png",
+    "url": "http://[2409:8087:1:20:20::2a]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226437/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7EncK5uEAdYwWMsf8WJWI1mQ%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNO_LSIQh_h2P54Cz-MqgJqC%2CEND"
+  },
+  {
+    "name": "BRTV文艺",
+    "tvg_id": "BRTV文艺",
+    "logo": "https://live.fanmingming.cn/tv/北京文艺.png",
+    "url": "http://[2409:8087:1:20:20::29]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226440/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7EWrJcgMpdGPvZavpf4dmmrQ%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNNhmwDsUZnvQgU5E5wiGA2g%2CEND"
+  },
+  {
+    "name": "BRTV纪实科教",
+    "tvg_id": "BRTV纪实科教",
+    "logo": "https://live.fanmingming.cn/tv/北京纪实科教.png",
+    "url": "http://[2409:8087:1:20:20::29]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226434/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7Ejj3PtVjzl6ZzFdM-Vi1dmQ%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNPJa61jREJv4ZfZigyrxX0U%2CEND"
+  },
+  {
+    "name": "BRTV影视",
+    "tvg_id": "BRTV影视",
+    "logo": "https://live.fanmingming.cn/tv/北京影视.png",
+    "url": "http://[2409:8087:1:20:20::2a]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226433/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7EygquRbh9L0wUPRY53fsZWw%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNO62IynDcU1yYDL1b4Xte8T%2CEND"
+  },
+  {
+    "name": "BRTV财经",
+    "tvg_id": "BRTV财经",
+    "logo": "https://live.fanmingming.cn/tv/北京财经.png",
+    "url": "http://[2409:8087:1:20:20::2a]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226516/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7Eh9_SEkmWeMdS1TMnIILZgg%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNPIiicEW7OIvk1s-X-PXHqO%2CEND"
+  },
+  {
+    "name": "BRTV生活",
+    "tvg_id": "BRTV生活",
+    "logo": "https://live.fanmingming.cn/tv/北京生活.png",
+    "url": "http://[2409:8087:1:20:20::2a]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226514/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7Es-PVNcPJsjr_oBdcXGT40g%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNMWvZ0r6eMXcXJOGrCpJiq1%2CEND"
+  },
+  {
+    "name": "BRTV国际",
+    "tvg_id": "BRTV国际",
+    "logo": "https://live.fanmingming.cn/tv/北京国际.png",
+    "url": "http://[2409:8087:1:20:20::2a]/otttv.bj.chinamobile.com/PLTV/88888888/224/3221226510/1.m3u8?GuardEncType=2&accountinfo=%7E%7EV2.0%7EIfgL7tTUNqHAIdgvKuwj8A%7E_eNUbgU9sJGUcVVduOMKhafLvQUgE_zlz_7pvDimJNPr9j5nfyiWS_jEXD6m401A%2CEND"
+  }
+]
