@@ -14,16 +14,24 @@
     "ipv4_only": false,
     "timeout_sec": 6,
     "concurrency": 40,
-    "min_speed_kbps": 250,
+    "min_speed_kbps": 220,
     "max_startup_ms": 4200,
     "min_bitrate_mbps": 0.75,
     "bbc_max_startup_ms": 2800,
     "bbc_min_speed_kbps": 300,
-    "segment_sample_bytes": 262144,
+    "segment_sample_bytes": 393216,
     "verify_streams": true,
     "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) APTV/1.0"
   },
   "sources": [
+    {
+      "name": "best-fan-all",
+      "bucket": "备用源 · 国内高清(best-fan)",
+      "url": "https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_all.m3u8",
+      "enabled": true,
+      "priority": 1,
+      "verify": true
+    },
     {
       "name": "fanmingming-ipv6",
       "bucket": "备用源 · 移动IPv6",
@@ -41,14 +49,6 @@
       "verify": true
     },
     {
-      "name": "vbskycn-ipv6",
-      "bucket": "备用源 · 移动IPv6",
-      "url": "https://live.zbds.top/tv/iptv6.m3u",
-      "enabled": true,
-      "priority": 1,
-      "verify": true
-    },
-    {
       "name": "vbskycn-ipv4",
       "bucket": "备用源 · 国内公网(vbskycn)",
       "url": "https://live.zbds.top/tv/iptv4.m3u",
@@ -60,6 +60,14 @@
       "name": "suxuang-ipv4",
       "bucket": "备用源 · 国内公网(suxuang)",
       "url": "https://raw.githubusercontent.com/suxuang/myIPTV/main/ipv4.m3u",
+      "enabled": true,
+      "priority": 2,
+      "verify": true
+    },
+    {
+      "name": "ChinaIPTV",
+      "bucket": "备用源 · 国内公网(ChinaIPTV)",
+      "url": "https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/cnTV_AutoUpdate.m3u8",
       "enabled": true,
       "priority": 2,
       "verify": true

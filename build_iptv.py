@@ -41,36 +41,37 @@ from typing import Dict, List, Optional, Tuple
 BASE_DIR = Path(__file__).resolve().parent
 
 CAT_ORDER = [
-    "国内4K",
-    "北京地方",
     "央视频道",
     "全国卫视",
+    "北京地方",
+    "河北地方",
     "港台频道",
-    "BBC频道",
     "HBO频道",
-    "欧美新闻与财经",
+    "BBC频道",
+    "欧美新闻财经",
     "日本频道",
     "韩国频道",
 ]
 
 OUTPUT_GROUP_ORDER = [
-    "4K 超清",
-    "1080P · 央视频道",
-    "1080P · 全国卫视",
-    "1080P · 北京地方",
-    "1080P · 港台频道",
-    "1080P · BBC与HBO",
-    "1080P · 欧美新闻财经",
-    "1080P · 日韩频道",
-    "720P · 国内与港台",
-    "720P · 海外频道",
-    "北京地方 · IPv6(家里/移动5G)",
+    "央视频道",
+    "全国卫视",
+    "北京地方",
+    "河北地方",
+    "港台频道",
+    "HBO频道",
+    "BBC频道",
+    "欧美新闻财经",
+    "日本频道",
+    "韩国频道",
 ]
 
 BACKUP_BUCKET_ORDER = [
+    "备用源 · 国内高清(best-fan)",
     "备用源 · 移动IPv6",
     "备用源 · 国内公网(vbskycn)",
     "备用源 · 国内公网(suxuang)",
+    "备用源 · 国内公网(ChinaIPTV)",
     "备用源 · 国内公网(Guovin)",
     "备用源 · 国内公网(Kimentanm)",
     "备用源 · 海外官方(Free-TV)",
@@ -92,34 +93,27 @@ BEIJING_ORDER = [
     "BRTV国际",
 ]
 
-DOMESTIC_4K_ORDER = [
-    "CCTV4K",
-    "CCTV8K",
-    "北京卫视4K",
-    "北京4K超清",
-    "BRTV纪实科教8K",
-    "湖南卫视4K",
-    "浙江卫视4K",
-    "江苏卫视4K",
-    "东方卫视4K",
-    "广东卫视4K",
-    "深圳卫视4K",
-    "山东卫视4K",
-    "四川卫视4K",
-    "华数4K",
-    "爱上4K",
-    "欢笑剧场4K",
-    "纯享4K",
-    "南国都市4K",
+HEBEI_ORDER = [
     "河北4K",
-    "苏州4K",
+    "河北经济生活",
+    "河北都市",
+    "河北影视剧",
+    "河北少儿科教",
+    "河北公共",
+    "河北农民",
+    "河北三农",
+    "河北文旅",
+    "石家庄新闻",
+    "邯郸新闻",
+    "邯郸科技教育",
+    "邯郸公共频道",
 ]
 
 WEISHI_ORDER = [
     "北京卫视", "湖南卫视", "浙江卫视", "江苏卫视", "东方卫视",
-    "深圳卫视", "广东卫视", "山东卫视", "安徽卫视", "天津卫视",
-    "湖北卫视", "黑龙江卫视", "辽宁卫视", "四川卫视", "河南卫视",
-    "江西卫视", "河北卫视", "重庆卫视", "东南卫视", "云南卫视",
+    "深圳卫视", "广东卫视", "山东卫视", "河北卫视", "天津卫视",
+    "安徽卫视", "湖北卫视", "黑龙江卫视", "辽宁卫视", "四川卫视",
+    "河南卫视", "江西卫视", "重庆卫视", "东南卫视", "云南卫视",
     "贵州卫视", "广西卫视", "山西卫视", "陕西卫视", "吉林卫视",
     "内蒙古卫视", "宁夏卫视", "青海卫视", "甘肃卫视", "新疆卫视",
     "西藏卫视", "海南卫视", "旅游卫视", "兵团卫视", "农林卫视",
@@ -127,6 +121,12 @@ WEISHI_ORDER = [
     "厦门卫视", "延边卫视", "南方卫视", "炫动卡通", "金鹰卡通",
 ]
 WEISHI_SET = set(WEISHI_ORDER)
+
+# Fake-live / looping VOD promo / audio-only domains to reject immediately
+FAKE_LIVE_URL_RE = re.compile(
+    r"(bp-resource-dfl\.bestv\.cn|/material/|qingting\.fm)",
+    re.IGNORECASE,
+)
 
 NOISE_RE = re.compile(
     r"(\[[^\]]*\]|\([^)]*(?:备用|高清|超清|普清|标清|1080p|720p|576p|576i|540p|480p|360p|1080i|2160p|uhd|hd|sd|ipv6|ipv4|测试|移动|联通|电信|not\s*24/7|geo-blocked)[^)]*\)|"
@@ -500,34 +500,36 @@ def classify_and_normalize(
     if re.search(r"\b(radio|fm\s*\d|am\s*\d|广播|音乐广播)\b", low):
         return None
 
-    # 1. 国内4K / 8K
-    if re.search(r"(4K|8K)", norm, re.IGNORECASE):
-        if re.search(r"^(?:CCTV|中央)[-\s]*(4K|8K)\b", norm, re.IGNORECASE):
-            m4k = re.search(r"(4K|8K)", norm, re.IGNORECASE)
-            cname = f"CCTV{m4k.group(1).upper()}"
-            return ("国内4K", cname, cname)
-        if re.search(r"[\u4e00-\u9fff]", norm) and not HKTW_PATTERNS.search(norm) and "咪咕" not in norm:
-            base = strip_noise(norm).replace(" ", "")
-            if "纪实科教" in base and "8K" in base.upper():
-                return ("国内4K", "BRTV纪实科教8K", "BRTV纪实科教8K")
-            if "北京卫视" in base and "4K" in base.upper():
-                return ("国内4K", "北京卫视4K", "北京卫视4K")
-            if "北京" in base and "4K" in base.upper():
-                return ("国内4K", "北京4K超清", "北京4K超清")
-            for ws in WEISHI_ORDER:
-                if ws in base:
-                    return ("国内4K", f"{ws}4K", f"{ws}4K")
-            if re.search(r"(华数|爱上|欢笑|纯享|南国|河北|苏州|求索|百视通|睛彩)", base):
-                base = re.sub(r"4k", "4K", base, flags=re.IGNORECASE)
-                base = re.sub(r"8k", "8K", base, flags=re.IGNORECASE)
-                return ("国内4K", base, base)
+    # 1. 央视频道 (CCTV1..17, CCTV5+, CCTV4K, CCTV8K, CGTN)
+    cctv_m = re.match(
+        r"^(?:CCTV|中央)[-\s]*(4K|8K|\d+\+?)(?:[-\s]*(欧洲|美洲|国际|高尔夫网球|风云足球|风云音乐|风云剧场|第一剧场|怀旧剧场|国防军事|世界地理|兵器科技|女性时尚|央视台球|文化精品|卫生健康|电视指南|老故事|中学生|发现之旅))?",
+        norm,
+        re.IGNORECASE,
+    )
+    if cctv_m:
+        num = cctv_m.group(1).upper()
+        sub = cctv_m.group(2) or ""
+        if re.fullmatch(r"0\d", num):
+            num = num[1:]
+        if num in ("4K", "8K"):
+            return ("央视频道", f"CCTV{num}", f"CCTV{num}")
+        cname = f"CCTV4{sub}" if (sub and num == "4" and sub in ("欧洲", "美洲")) else f"CCTV{num}"
+        return ("央视频道", cname, cname)
 
-    # 2. HBO
+    if re.match(r"^CCTV[-\s]*(?:风云|第一剧场|怀旧剧场|高尔夫|世界地理|兵器|女性|台球|文化|卫生|电视指南|老故事|发现之旅|中学生|央视)", norm, re.IGNORECASE):
+        cname = strip_noise(norm).replace("-", "").replace(" ", "")
+        return ("央视频道", cname, cname)
+
+    if re.match(r"^CGTN\b", norm, re.IGNORECASE):
+        cname = clean_intl_name(norm)
+        return ("央视频道", cname, cname)
+
+    # 2. HBO 频道 (prioritize Chinese/Asia/Taiwan/English HBO)
     if re.search(r"\bhbo\b", low):
         cname = clean_intl_name(norm) or "HBO"
         return ("HBO频道", cname, cname)
 
-    # 3. BBC
+    # 3. BBC 频道
     if re.search(r"\b(bbc|cbbc|cbeebies)\b", low):
         if re.search(r"red button\s*(?:[2-9]|\d{2})", low):
             return None
@@ -536,7 +538,7 @@ def classify_and_normalize(
         cname = re.sub(r"\s+HD$", "", clean_intl_name(norm), flags=re.IGNORECASE)
         return ("BBC频道", cname, cname)
 
-    # 4. 北京地方
+    # 4. 北京地方频道 (excluding 北京卫视)
     if re.match(r"^(?:BRTV|BTV|北京)[-\s]*[\u4e00-\u9fff]", norm, re.IGNORECASE) and "卫视" not in norm:
         base = strip_noise(norm)
         for key, target in [
@@ -559,31 +561,25 @@ def classify_and_normalize(
         base = re.sub(r"频道$", "", base)
         return ("北京地方", base, base)
 
-    # 5. 央视频道
-    cctv_m = re.match(
-        r"^(?:CCTV|中央)[-\s]*(4K|8K|\d+\+?)(?:[-\s]*(欧洲|美洲|国际|高尔夫网球|风云足球|风云音乐|风云剧场|第一剧场|怀旧剧场|国防军事|世界地理|兵器科技|女性时尚|央视台球|文化精品|卫生健康|电视指南|老故事|中学生|发现之旅))?",
-        norm,
-        re.IGNORECASE,
-    )
-    if cctv_m:
-        num = cctv_m.group(1).upper()
-        sub = cctv_m.group(2) or ""
-        if re.fullmatch(r"0\d", num):
-            num = num[1:]
-        if num in ("4K", "8K"):
-            return ("国内4K", f"CCTV{num}", f"CCTV{num}")
-        cname = f"CCTV4{sub}" if (sub and num == "4" and sub in ("欧洲", "美洲")) else f"CCTV{num}"
-        return ("央视频道", cname, cname)
+    # 5. 河北地方频道 (excluding 河北卫视)
+    if re.match(r"^(?:河北|石家庄|邯郸|保定|唐山|秦皇岛|沧州|廊坊|衡水|邢台|张家口|承德)", norm) and "卫视" not in norm:
+        base = strip_noise(norm).replace(" ", "")
+        base = re.sub(r"4k", "4K", base, flags=re.IGNORECASE)
+        if "经济" in base and base.startswith("河北"):
+            return ("河北地方", "河北经济生活", "河北经济生活")
+        if "都市" in base and base.startswith("河北"):
+            return ("河北地方", "河北都市", "河北都市")
+        if "影视" in base and base.startswith("河北"):
+            return ("河北地方", "河北影视剧", "河北影视剧")
+        if "少儿" in base and base.startswith("河北"):
+            return ("河北地方", "河北少儿科教", "河北少儿科教")
+        if "农民" in base and base.startswith("河北"):
+            return ("河北地方", "河北农民", "河北农民")
+        if "公共" in base and base.startswith("河北"):
+            return ("河北地方", "河北公共", "河北公共")
+        return ("河北地方", base, base)
 
-    if re.match(r"^CCTV[-\s]*(?:风云|第一剧场|怀旧剧场|高尔夫|世界地理|兵器|女性|台球|文化|卫生|电视指南|老故事|发现之旅|中学生|央视)", norm, re.IGNORECASE):
-        cname = strip_noise(norm).replace("-", "").replace(" ", "")
-        return ("央视频道", cname, cname)
-
-    if re.match(r"^CGTN\b", norm, re.IGNORECASE):
-        cname = clean_intl_name(norm)
-        return ("央视频道", cname, cname)
-
-    # 6. 港台频道
+    # 6. 港台频道 (including TVBS / TVBS新闻台 / 三立都会 / 三立新闻 / 三立戏剧)
     if HKTW_PATTERNS.search(norm) and not MAINLAND_FALSE_HKTW.search(norm):
         if re.search(r"vietnam", low):
             return None
@@ -596,20 +592,21 @@ def classify_and_normalize(
         cname = re.sub(r"^TVB\s*Plus$", "TVB Plus", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^ViuTV\s*$", "ViuTV", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^TVBS[-\s]*Asia$", "TVBS亚洲", cname, flags=re.IGNORECASE)
+        cname = re.sub(r"^TVBS\s*News$", "TVBS新闻台", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^凤凰(?:卫视)?中文(?:台)?$", "凤凰中文", cname)
         cname = re.sub(r"^凤凰(?:卫视)?资讯(?:台)?$", "凤凰资讯", cname)
         cname = re.sub(r"^凤凰(?:卫视)?香港(?:台)?$", "凤凰香港", cname)
         cname = re.sub(r"^RTHK\s*TV\s*(\d+)$", r"港台电视\1", cname, flags=re.IGNORECASE)
         return ("港台频道", cname, cname)
 
-    # 7. 全国卫视
+    # 7. 全国卫视 (merge 4K satellite feeds into their canonical satellite channel so best 4K/1080P wins!)
     if "卫视" in norm or "卡通" in norm:
         cname = re.sub(r"\s+", "", strip_noise(norm))
         cname_no_4k = re.sub(r"4K$", "", cname, flags=re.IGNORECASE)
-        if cname in WEISHI_SET:
-            return ("全国卫视", cname, cname)
         if cname_no_4k in WEISHI_SET:
             return ("全国卫视", cname_no_4k, cname_no_4k)
+        if cname in WEISHI_SET:
+            return ("全国卫视", cname, cname)
         for ws in WEISHI_ORDER:
             if ws in cname:
                 return ("全国卫视", ws, ws)
@@ -639,7 +636,7 @@ def classify_and_normalize(
         cname = re.sub(r"^Arirang(?:\s+TV)?$", "Arirang TV", cname, flags=re.IGNORECASE)
         return ("韩国频道", cname, cname)
 
-    # 10. 欧美新闻与财经
+    # 10. 欧美新闻财经 (STRICTLY English FOX — zero Spanish/Latin America FOX!)
     if WESTERN_NEWS_RE.search(norm):
         if re.search(r"ABC\s+News\s+Live\s+[2-9]|ABC\s+News\s+Live\s+1\d", norm, re.IGNORECASE):
             return None
@@ -651,19 +648,25 @@ def classify_and_normalize(
             r"Sky\s+News\s+Arabia|Al\s+Jazeera\s+(?:Mubasher|Balkans)|"
             r"France\s+24\s+(?:Arabic|French|Spanish|Español)|"
             r"Euronews\s+(?:French|German|Italian|Russian|Spanish|Arabic|Greek|Hungarian|Portuguese|Romanian|Turkish|Albanian|Bulgarian|Serbian|Romania)|"
-            r"DW\s+(?:Arabic|Deutsch|Espanol|Español)|"
-            r"Asharq|Czech|Hungary|Italy|Brazil|Colombia|Latin\s+America|Middle\s+East|FOX\s+Sports\s+(?:Argentina|Mexico)|FOX\s+Central|"
+            r"DW\s+(?:Arabic|Deutsch|Espanol|Español|Russian)|"
+            r"Asharq|Czech|Hungary|Italy|Brazil|Brasil|Colombia|Latin\s+America|Latino|Middle\s+East|Romania|"
+            r"FOX\s+(?:Central|Deportes|Premium|Mexico|Argentina|Chile|Peru|Sur|Norte)|"
+            r"ElSalvador|Guatemala|Nicaragua|Pamana|Panama|Mexico|Argentina|Espanol|"
             r"PBS\s+Kids\s+(?:Alaska|Hawaii)|Live\s+Event)",
             norm,
             re.IGNORECASE,
         ):
             return None
+        # For FOX channels, allow ONLY known English FOX channels (reject bare ambiguous "FOX" that might be Spanish)
+        if re.search(r"\bfox\b", low):
+            if not re.search(r"(LiveNOW|Live\s*Now|Fox\s+News|Fox\s+Business|Fox\s+Weather|Fox\s+Sports\s+(?:1|2|News)|Fox\s+Soul|Fox\s*\(United\s+States\))", norm, re.IGNORECASE):
+                return None
         cname = re.sub(r"\s+HD$", "", clean_intl_name(norm), flags=re.IGNORECASE)
-        cname = re.sub(r"^Fox\s+LiveNow$", "LiveNOW from FOX", cname, flags=re.IGNORECASE)
+        cname = re.sub(r"^Fox\s+Live\s*Now$", "LiveNOW from FOX", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^Bloomberg\s+(?:TV\s+)?Asia$", "Bloomberg Asia", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^CNA\s*\(Singapore\)$", "CNA", cname, flags=re.IGNORECASE)
         cname = re.sub(r"^DW$", "DW English", cname, flags=re.IGNORECASE)
-        return ("欧美新闻与财经", cname, cname)
+        return ("欧美新闻财经", cname, cname)
 
     return None
 
@@ -780,25 +783,62 @@ def _pick_best_hls_variant(master_text: str, base_url: str) -> Tuple[Optional[st
     return (best_url, best_w, best_h, round(best_bw / 1_000_000.0, 2) if best_bw else 0.0)
 
 
+def _is_stale_hls_playlist(text: str) -> Optional[str]:
+    """
+    Detects VOD / looping / frozen HLS playlists:
+      - #EXT-X-ENDLIST or #EXT-X-PLAYLIST-TYPE:VOD
+      - /material/ promo carousel paths
+      - #EXT-X-PROGRAM-DATE-TIME older than 6 hours from current UTC time
+    Returns reason string if fake/stale, else None.
+    """
+    if "#EXT-X-ENDLIST" in text or "PLAYLIST-TYPE:VOD" in text.upper():
+        return "VOD/loop playlist"
+    if "/material/" in text:
+        return "VOD material loop"
+    m = re.search(r"#EXT-X-PROGRAM-DATE-TIME:\s*([0-9T:\-\.+Z]+)", text)
+    if m:
+        ts = m.group(1).strip()
+        try:
+            # Normalize trailing Z or +0800 -> +08:00 for Python 3.9 fromisoformat
+            ts_norm = re.sub(r"Z$", "+00:00", ts)
+            ts_norm = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", ts_norm)
+            # Strip fractional seconds if present
+            ts_norm = re.sub(r"\.\d+", "", ts_norm)
+            dt = datetime.datetime.fromisoformat(ts_norm)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=datetime.timezone.utc)
+            now_utc = datetime.datetime.now(datetime.timezone.utc)
+            age_hours = abs((now_utc - dt.astimezone(datetime.timezone.utc)).total_seconds()) / 3600.0
+            if age_hours > 6.0:
+                return f"stale stream ({dt.strftime('%Y-%m-%d')})"
+        except Exception:
+            pass
+    return None
+
+
 def deep_probe_stream(
     url: str,
     timeout: float,
     user_agent: str,
     sample_bytes: int = 393216,
-    min_kbps: float = 250.0,
+    min_kbps: float = 220.0,
     max_startup_ms: float = 4200.0,
     min_bitrate_mbps: float = 0.75,
 ) -> Tuple[bool, float, float, float, int, int, str, str]:
     """
-    Deep playability + resolution + bitrate probe.
+    Deep playability + real-live + resolution + bitrate probe.
     Returns (is_alive, startup_ms, speed_kbps, bitrate_mbps, width, height, codec, note).
     """
+    if FAKE_LIVE_URL_RE.search(url):
+        return (False, 99999.0, 0.0, 0.0, 0, 0, "", "fake/loop URL")
     try:
         st, furl, ctype, cl0, data, ttfb, kbps = _http_read_sample(
             url, max_bytes=131072, timeout=timeout, user_agent=user_agent
         )
         if st not in (200, 206) or not data:
             return (False, 99999.0, 0.0, 0.0, 0, 0, "", f"HTTP {st}")
+        if FAKE_LIVE_URL_RE.search(furl):
+            return (False, 99999.0, 0.0, 0.0, 0, 0, "", "fake/loop redirect")
 
         head_str = data[:512].decode("utf-8", errors="ignore")
         head_low = head_str.lstrip().lower()
@@ -834,6 +874,10 @@ def deep_probe_stream(
                     return (False, 99999.0, 0.0, 0.0, 0, 0, "", "DRM sub")
                 furl = furl2
                 total_startup += ttfb2
+
+            stale_reason = _is_stale_hls_playlist(text)
+            if stale_reason:
+                return (False, 99999.0, 0.0, 0.0, 0, 0, "", stale_reason)
 
             init_url = None
             m_map = re.search(r'#EXT-X-MAP:[^\n]*URI="([^"]+)"', text)
@@ -933,61 +977,47 @@ def quality_rank(c: StreamCandidate) -> Tuple:
 
 
 def assign_output_group(c: StreamCandidate) -> str:
-    """Maps a verified channel to its resolution-based output group."""
-    tier = c.res_tier
-    if tier == "4K":
-        return "4K 超清"
-    if c.category == "北京地方" and c.is_ipv6:
-        return "北京地方 · IPv6(家里/移动5G)"
-    if tier == "1080P":
-        if c.category == "国内4K":
-            # Fake-4K stream that is actually 1080p -> route into its real 1080P group!
-            if c.name.startswith("CCTV"):
-                return "1080P · 央视频道"
-            if "卫视" in c.name:
-                return "1080P · 全国卫视"
-            return "1080P · 央视频道"
-        if c.category == "央视频道":
-            return "1080P · 央视频道"
-        if c.category == "全国卫视":
-            return "1080P · 全国卫视"
-        if c.category == "北京地方":
-            return "1080P · 北京地方"
-        if c.category == "港台频道":
-            return "1080P · 港台频道"
-        if c.category in ("BBC频道", "HBO频道"):
-            return "1080P · BBC与HBO"
-        if c.category == "欧美新闻与财经":
-            return "1080P · 欧美新闻财经"
-        return "1080P · 日韩频道"
-    # 720P group (cleanly separated from 1080P!)
-    if c.category in ("国内4K", "北京地方", "央视频道", "全国卫视", "港台频道"):
-        return "720P · 国内与港台"
-    return "720P · 海外频道"
+    """Maps a verified channel to its Beijing-habit logical group (zero duplicates!)."""
+    return c.category
 
 
 def channel_sort_key(cat: str, name: str) -> Tuple:
     cat_idx = CAT_ORDER.index(cat) if cat in CAT_ORDER else 99
-    if cat == "国内4K":
-        idx = DOMESTIC_4K_ORDER.index(name) if name in DOMESTIC_4K_ORDER else 999
-        return (cat_idx, idx, name)
-    if cat == "北京地方":
-        idx = BEIJING_ORDER.index(name) if name in BEIJING_ORDER else 999
-        return (cat_idx, idx, name)
     if cat == "央视频道":
         m = re.match(r"^CCTV(\d+)(\+)?(.*)$", name, re.IGNORECASE)
         if m:
             return (cat_idx, 0, int(m.group(1)), 1 if m.group(2) else 0, m.group(3))
+        if name.upper() == "CCTV4K":
+            return (cat_idx, 1, 4, 0, name)
+        if name.upper() == "CCTV8K":
+            return (cat_idx, 1, 8, 0, name)
         if name.upper().startswith("CCTV"):
-            return (cat_idx, 1, 0, 0, name)
-        return (cat_idx, 2, 0, 0, name)
+            return (cat_idx, 2, 0, 0, name)
+        return (cat_idx, 3, 0, 0, name)
     if cat == "全国卫视":
         idx = WEISHI_ORDER.index(name) if name in WEISHI_ORDER else 999
         return (cat_idx, idx, name)
+    if cat == "北京地方":
+        idx = BEIJING_ORDER.index(name) if name in BEIJING_ORDER else 999
+        return (cat_idx, idx, name)
+    if cat == "河北地方":
+        idx = HEBEI_ORDER.index(name) if name in HEBEI_ORDER else 999
+        return (cat_idx, idx, name)
     if cat == "港台频道":
-        prefixes = ["TVB翡翠台", "TVB明珠台", "TVB Plus", "TVB无线新闻", "ViuTV", "HOY TV", "凤凰中文", "凤凰资讯", "凤凰香港", "港台电视", "TVBS", "东森", "三立", "纬来"]
+        prefixes = [
+            "TVB翡翠台", "TVB明珠台", "TVB Plus", "TVB无线新闻", "ViuTV", "HOY TV",
+            "凤凰中文", "凤凰资讯", "凤凰香港", "港台电视",
+            "TVBS亚洲", "TVBS新闻台", "TVBS", "三立新闻", "三立都会", "三立戏剧", "三立",
+            "东森", "纬来", "台视", "民视",
+        ]
         for i, p in enumerate(prefixes):
             if name.startswith(p):
+                return (cat_idx, i, name)
+        return (cat_idx, 999, name)
+    if cat == "HBO频道":
+        prefixes = ["HBO Asia", "HBO 台湾", "HBO 中文", "HBO Hits", "HBO Family", "HBO Signature", "HBO Central", "HBO 2", "HBO 3"]
+        for i, p in enumerate(prefixes):
+            if name.lower().startswith(p.lower()):
                 return (cat_idx, i, name)
         return (cat_idx, 999, name)
     return (cat_idx, 0, name)
@@ -996,7 +1026,7 @@ def channel_sort_key(cat: str, name: str) -> Tuple:
 def build_logo(c: StreamCandidate, fallback_template: str) -> str:
     if c.logo and c.logo.startswith(("http://", "https://")):
         return c.logo
-    if c.category in ("国内4K", "央视频道", "全国卫视", "北京地方"):
+    if c.category in ("央视频道", "全国卫视", "北京地方", "河北地方"):
         return fallback_template.format(tvg_id=urllib.parse.quote(c.tvg_id))
     return ""
 
