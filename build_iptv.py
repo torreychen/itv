@@ -211,6 +211,7 @@ class StreamCandidate:
     is_ipv6: bool = False
     startup_ms: float = 99999.0
     speed_kbps: float = 0.0
+    bitrate_mbps: float = 0.0
     width: int = 0
     height: int = 0
     codec: str = ""
@@ -714,7 +715,7 @@ def _http_read_sample(
     max_bytes: int,
     timeout: float,
     user_agent: str,
-) -> Tuple[int, str, str, bytes, float, float]:
+) -> Tuple[int, str, str, int, bytes, float, float]:
     req = urllib.request.Request(
         sanitize_url(url),
         headers={"User-Agent": user_agent, "Accept": "*/*"},
@@ -724,6 +725,10 @@ def _http_read_sample(
         status = getattr(resp, "status", 200)
         final_url = resp.geturl()
         ctype = (resp.headers.get("Content-Type") or "").lower()
+        try:
+            content_length = int(resp.headers.get("Content-Length") or 0)
+        except ValueError:
+            content_length = 0
         chunks: List[bytes] = []
         total = 0
         t_first: Optional[float] = None
@@ -747,14 +752,13 @@ def _http_read_sample(
             kbps = ((total - first_len) / 1024.0) / (t_end - t_first)
         else:
             kbps = (total / 1024.0) / max(t_end - t0, 0.005)
-        return status, final_url, ctype, data, ttfb_ms, kbps
+        return status, final_url, ctype, content_length, data, ttfb_ms, kbps
 
 
-def _pick_best_hls_variant(master_text: str, base_url: str) -> Tuple[Optional[str], int, int]:
+def _pick_best_hls_variant(master_text: str, base_url: str) -> Tuple[Optional[str], int, int, float]:
     """
-    Parses HLS #EXT-X-STREAM-INF entries and selects the highest-resolution variant
-    (instead of the first variant which is often 480p/720p).
-    Returns (variant_url, declared_width, declared_height).
+    Parses HLS #EXT-X-STREAM-INF entries and selects the highest-resolution & highest-bitrate variant.
+    Returns (variant_url, declared_width, declared_height, declared_mbps).
     """
     lines = [l.strip() for l in master_text.splitlines() if l.strip()]
     variants: List[Tuple[int, int, int, str]] = []
@@ -765,15 +769,15 @@ def _pick_best_hls_variant(master_text: str, base_url: str) -> Tuple[Optional[st
             rm = re.search(r"RESOLUTION=(\d+)x(\d+)", l, re.IGNORECASE)
             if rm:
                 w, h = int(rm.group(1)), int(rm.group(2))
-            bm = re.search(r"BANDWIDTH=(\d+)", l, re.IGNORECASE)
+            bm = re.search(r"(?:AVERAGE-)?BANDWIDTH=(\d+)", l, re.IGNORECASE)
             if bm:
                 bw = int(bm.group(1))
             variants.append((h, bw, w, vurl))
     if not variants:
-        return (None, 0, 0)
+        return (None, 0, 0, 0.0)
     variants.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    best_h, _, best_w, best_url = variants[0]
-    return (best_url, best_w, best_h)
+    best_h, best_bw, best_w, best_url = variants[0]
+    return (best_url, best_w, best_h, round(best_bw / 1_000_000.0, 2) if best_bw else 0.0)
 
 
 def deep_probe_stream(
@@ -782,120 +786,133 @@ def deep_probe_stream(
     user_agent: str,
     sample_bytes: int = 393216,
     min_kbps: float = 250.0,
-    max_startup_ms: float = 3000.0,
-) -> Tuple[bool, float, float, int, int, str, str]:
+    max_startup_ms: float = 4200.0,
+    min_bitrate_mbps: float = 0.75,
+) -> Tuple[bool, float, float, float, int, int, str, str]:
     """
-    Deep playability + resolution probe.
-    Returns (is_alive, startup_ms, speed_kbps, width, height, codec, note).
+    Deep playability + resolution + bitrate probe.
+    Returns (is_alive, startup_ms, speed_kbps, bitrate_mbps, width, height, codec, note).
     """
     try:
-        st, furl, ctype, data, ttfb, kbps = _http_read_sample(
+        st, furl, ctype, cl0, data, ttfb, kbps = _http_read_sample(
             url, max_bytes=131072, timeout=timeout, user_agent=user_agent
         )
         if st not in (200, 206) or not data:
-            return (False, 99999.0, 0.0, 0, 0, "", f"HTTP {st}")
+            return (False, 99999.0, 0.0, 0.0, 0, 0, "", f"HTTP {st}")
 
         head_str = data[:512].decode("utf-8", errors="ignore")
         head_low = head_str.lstrip().lower()
         if "text/html" in ctype or head_low.startswith(("<!doctype", "<html", "<head", "<body")):
-            return (False, 99999.0, 0.0, 0, 0, "", "HTML page")
+            return (False, 99999.0, 0.0, 0.0, 0, 0, "", "HTML page")
 
         width = height = 0
         codec = ""
+        bitrate_mbps = 0.0
 
         # HLS stream
         if "#EXTM3U" in head_str:
             text = data.decode("utf-8", errors="ignore")
             if DRM_RE.search(text):
-                return (False, 99999.0, 0.0, 0, 0, "", "DRM")
+                return (False, 99999.0, 0.0, 0.0, 0, 0, "", "DRM")
 
             total_startup = ttfb
 
             if "#EXT-X-STREAM-INF" in text:
-                sub_url, dw, dh = _pick_best_hls_variant(text, furl)
+                sub_url, dw, dh, dbw = _pick_best_hls_variant(text, furl)
                 if not sub_url:
-                    return (False, 99999.0, 0.0, 0, 0, "", "empty master")
-                width, height = dw, dh
-                st2, furl2, ctype2, data2, ttfb2, _ = _http_read_sample(
+                    return (False, 99999.0, 0.0, 0.0, 0, 0, "", "empty master")
+                width, height, bitrate_mbps = dw, dh, dbw
+                st2, furl2, ctype2, _, data2, ttfb2, _ = _http_read_sample(
                     sub_url, max_bytes=131072, timeout=timeout, user_agent=user_agent
                 )
                 if st2 not in (200, 206) or not data2:
-                    return (False, 99999.0, 0.0, 0, 0, "", f"sub HTTP {st2}")
+                    return (False, 99999.0, 0.0, 0.0, 0, 0, "", f"sub HTTP {st2}")
                 text = data2.decode("utf-8", errors="ignore")
                 if "#EXTM3U" not in text[:512]:
-                    return (False, 99999.0, 0.0, 0, 0, "", "invalid sub-m3u8")
+                    return (False, 99999.0, 0.0, 0.0, 0, 0, "", "invalid sub-m3u8")
                 if DRM_RE.search(text):
-                    return (False, 99999.0, 0.0, 0, 0, "", "DRM sub")
+                    return (False, 99999.0, 0.0, 0.0, 0, 0, "", "DRM sub")
                 furl = furl2
                 total_startup += ttfb2
 
-            # Pick first real media segment (also check #EXT-X-MAP init segment for fMP4!)
             init_url = None
             m_map = re.search(r'#EXT-X-MAP:[^\n]*URI="([^"]+)"', text)
             if m_map:
                 init_url = urllib.parse.urljoin(furl, m_map.group(1))
 
             seg_url = None
+            seg_dur = 0.0
             for l in text.splitlines():
                 ls = l.strip()
-                if ls and not ls.startswith("#"):
+                if ls.startswith("#EXTINF:"):
+                    try:
+                        seg_dur = float(ls.split(":", 1)[1].split(",", 1)[0])
+                    except ValueError:
+                        pass
+                elif ls and not ls.startswith("#"):
                     seg_url = urllib.parse.urljoin(furl, ls)
                     break
             if not seg_url:
-                return (False, 99999.0, 0.0, 0, 0, "", "no segments")
+                return (False, 99999.0, 0.0, 0.0, 0, 0, "", "no segments")
 
-            st3, _, ctype3, data3, ttfb3, kbps3 = _http_read_sample(
+            st3, _, ctype3, seg_cl, data3, ttfb3, kbps3 = _http_read_sample(
                 seg_url, max_bytes=sample_bytes, timeout=timeout, user_agent=user_agent
             )
             total_startup += ttfb3
             if st3 not in (200, 206) or len(data3) < 16384:
-                return (False, total_startup, kbps3, 0, 0, "", f"seg HTTP {st3} {len(data3)}B")
+                return (False, total_startup, kbps3, 0.0, 0, 0, "", f"seg HTTP {st3} {len(data3)}B")
             if "text/html" in ctype3 or data3[:64].lstrip().lower().startswith((b"<!doctype", b"<html")):
-                return (False, total_startup, 0.0, 0, 0, "", "seg HTML")
+                return (False, total_startup, 0.0, 0.0, 0, 0, "", "seg HTML")
             if total_startup > max_startup_ms:
-                return (False, total_startup, kbps3, 0, 0, "", f"slow startup {int(total_startup)}ms")
+                return (False, total_startup, kbps3, 0.0, 0, 0, "", f"slow startup {int(total_startup)}ms")
             if kbps3 < min_kbps:
-                return (False, total_startup, kbps3, 0, 0, "", f"slow speed {int(kbps3)}KB/s")
+                return (False, total_startup, kbps3, 0.0, 0, 0, "", f"slow speed {int(kbps3)}KB/s")
 
-            # Detect true video pixel resolution from segment bytes (or init segment)
+            # Compute exact real bitrate from segment Content-Length / #EXTINF duration
+            if seg_cl > 0 and seg_dur > 0.5:
+                real_mbps = round((seg_cl * 8.0) / (seg_dur * 1_000_000.0), 2)
+                if 0.1 <= real_mbps <= 80.0:
+                    bitrate_mbps = real_mbps
+
             res = detect_video_resolution(data3)
             if not res and init_url and not height:
                 try:
-                    _, _, _, init_data, _, _ = _http_read_sample(init_url, 65536, 3, user_agent)
+                    _, _, _, _, init_data, _, _ = _http_read_sample(init_url, 65536, 3, user_agent)
                     res = detect_video_resolution(init_data)
                 except Exception:
                     pass
             if res:
                 width, height, codec = res
 
-            # Reject blurry SD (<680p)
             if 0 < height < 680:
-                return (False, total_startup, kbps3, width, height, codec, f"SD {width}x{height}")
+                return (False, total_startup, kbps3, bitrate_mbps, width, height, codec, f"SD {width}x{height}")
+            if 0 < bitrate_mbps < min_bitrate_mbps:
+                return (False, total_startup, kbps3, bitrate_mbps, width, height, codec, f"low bitrate {bitrate_mbps}Mbps")
 
-            return (True, round(total_startup, 1), round(kbps3, 1), width, height, codec, f"HLS {width}x{height} {int(total_startup)}ms {int(kbps3)}KB/s")
+            return (True, round(total_startup, 1), round(kbps3, 1), bitrate_mbps, width, height, codec, f"HLS {width}x{height} {bitrate_mbps}Mbps")
 
         # Direct non-HLS stream
         if ".m3u8" in url.lower() or "mpegurl" in ctype:
-            return (False, 99999.0, 0.0, 0, 0, "", "invalid m3u8")
+            return (False, 99999.0, 0.0, 0.0, 0, 0, "", "invalid m3u8")
         if len(data) < 32768:
-            return (False, ttfb, kbps, 0, 0, "", f"tiny body {len(data)}B")
+            return (False, ttfb, kbps, 0.0, 0, 0, "", f"tiny body {len(data)}B")
         if ttfb > max_startup_ms:
-            return (False, ttfb, kbps, 0, 0, "", f"slow startup {int(ttfb)}ms")
+            return (False, ttfb, kbps, 0.0, 0, 0, "", f"slow startup {int(ttfb)}ms")
         if kbps < min_kbps:
-            return (False, ttfb, kbps, 0, 0, "", f"slow speed {int(kbps)}KB/s")
+            return (False, ttfb, kbps, 0.0, 0, 0, "", f"slow speed {int(kbps)}KB/s")
 
         res = detect_video_resolution(data)
         if res:
             width, height, codec = res
         if 0 < height < 680:
-            return (False, ttfb, kbps, width, height, codec, f"SD {width}x{height}")
+            return (False, ttfb, kbps, 0.0, width, height, codec, f"SD {width}x{height}")
 
-        return (True, round(ttfb, 1), round(kbps, 1), width, height, codec, f"DIRECT {width}x{height} {int(ttfb)}ms {int(kbps)}KB/s")
+        return (True, round(ttfb, 1), round(kbps, 1), 0.0, width, height, codec, f"DIRECT {width}x{height}")
 
     except urllib.error.HTTPError as e:
-        return (False, 99999.0, 0.0, 0, 0, "", f"HTTP {e.code}")
+        return (False, 99999.0, 0.0, 0.0, 0, 0, "", f"HTTP {e.code}")
     except Exception as e:
-        return (False, 99999.0, 0.0, 0, 0, "", type(e).__name__)
+        return (False, 99999.0, 0.0, 0.0, 0, 0, "", type(e).__name__)
 
 
 def quality_rank(c: StreamCandidate) -> Tuple:
@@ -903,14 +920,16 @@ def quality_rank(c: StreamCandidate) -> Tuple:
     Ranking priority (lower is better):
       1. Resolution tier: 4K (0) > 1080P (1) > 720P (2) > SD (3)
       2. IPv4 (0) preferred over IPv6 (1) within the SAME resolution tier so channels work outside!
-      3. Faster startup + higher download speed
+      3. Higher video bitrate (Mbps) heavily rewarded + fast startup + high download speed
     """
     tier_rank = {"4K": 0, "1080P": 1, "720P": 2, "SD": 3}.get(c.res_tier, 2)
     ipv6_rank = 1 if c.is_ipv6 else 0
     if not c.verify:
         return (tier_rank, ipv6_rank, 0.0)
-    speed_penalty = max(0.0, 2000.0 - min(c.speed_kbps, 2000.0)) * 0.4
-    return (tier_rank, ipv6_rank, c.startup_ms + speed_penalty + c.source_priority * 40.0)
+    # Reward higher bitrate strongly: every +1 Mbps gives -350ms equivalent bonus (capped at 10 Mbps)
+    bitrate_bonus = min(c.bitrate_mbps, 10.0) * 350.0
+    speed_penalty = max(0.0, 2000.0 - min(c.speed_kbps, 2000.0)) * 0.35
+    return (tier_rank, ipv6_rank, c.startup_ms + speed_penalty - bitrate_bonus + c.source_priority * 40.0)
 
 
 def assign_output_group(c: StreamCandidate) -> str:
@@ -1054,13 +1073,14 @@ def write_report(
     for bgrp, items in backup_groups:
         lines.append(f"| {bgrp} | {len(items)} |")
 
-    lines += ["", "## 详细频道与实测分辨率/速度", ""]
+    lines += ["", "## 详细频道与实测分辨率/码率/速度", ""]
     for grp, items in main_groups:
         lines.append(f"### {grp} ({len(items)})")
         for c in items:
             proto = "IPv6" if c.is_ipv6 else "IPv4"
+            br = f" / `{c.bitrate_mbps:.2f} Mbps`" if c.bitrate_mbps > 0 else ""
             if c.verify:
-                stat = f"`{c.res_label}` / `{proto}` / 起播 `{int(c.startup_ms)}ms` / 速度 `{int(c.speed_kbps)} KB/s`"
+                stat = f"`{c.res_label}`{br} / `{proto}` / 起播 `{int(c.startup_ms)}ms` / 速度 `{int(c.speed_kbps)} KB/s`"
             else:
                 stat = f"`{c.res_label}` / `{proto}` (家庭IPv6缓存)"
             lines.append(f"- **{c.name}** — {stat} (`{c.source_name}`)")
@@ -1083,10 +1103,11 @@ def main() -> int:
 
     net = cfg.get("network", {})
     ipv4_only = bool(net.get("ipv4_only", False)) or args.ipv4_only
-    timeout_sec = float(net.get("timeout_sec", 5))
-    concurrency = int(net.get("concurrency", 45))
+    timeout_sec = float(net.get("timeout_sec", 6))
+    concurrency = int(net.get("concurrency", 40))
     min_kbps = float(net.get("min_speed_kbps", 250))
-    max_startup_ms = float(net.get("max_startup_ms", 3000))
+    max_startup_ms = float(net.get("max_startup_ms", 4200))
+    min_bitrate_mbps = float(net.get("min_bitrate_mbps", 0.75))
     bbc_max_startup_ms = float(net.get("bbc_max_startup_ms", 2800))
     bbc_min_kbps = float(net.get("bbc_min_speed_kbps", 300))
     sample_bytes = max(int(net.get("segment_sample_bytes", 393216)), 393216)
@@ -1175,10 +1196,10 @@ def main() -> int:
         def _run_probe(cand: StreamCandidate):
             if cand.category == "BBC频道":
                 return deep_probe_stream(
-                    cand.url, timeout_sec, user_agent, sample_bytes, bbc_min_kbps, bbc_max_startup_ms
+                    cand.url, timeout_sec, user_agent, sample_bytes, bbc_min_kbps, bbc_max_startup_ms, min_bitrate_mbps
                 )
             return deep_probe_stream(
-                cand.url, timeout_sec, user_agent, sample_bytes, min_kbps, max_startup_ms
+                cand.url, timeout_sec, user_agent, sample_bytes, min_kbps, max_startup_ms, min_bitrate_mbps
             )
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as ex:
@@ -1187,12 +1208,13 @@ def main() -> int:
                 c = fmap[fut]
                 done += 1
                 try:
-                    ok, startup, kbps, w, h, codec, note = fut.result()
+                    ok, startup, kbps, mbps, w, h, codec, note = fut.result()
                 except Exception as e:
-                    ok, startup, kbps, w, h, codec, note = False, 99999.0, 0.0, 0, 0, "", type(e).__name__
+                    ok, startup, kbps, mbps, w, h, codec, note = False, 99999.0, 0.0, 0.0, 0, 0, "", type(e).__name__
                 c.alive = ok
                 c.startup_ms = startup
                 c.speed_kbps = kbps
+                c.bitrate_mbps = mbps
                 c.width = w
                 c.height = h
                 c.codec = codec
@@ -1200,7 +1222,7 @@ def main() -> int:
                 if ok:
                     alive_probed += 1
                 else:
-                    rkey = re.sub(r"\d+(?:x\d+|ms|KB/s|B)", "N", note)
+                    rkey = re.sub(r"\d+(?:\.\d+)?(?:x\d+|ms|KB/s|Mbps|B)", "N", note)
                     reject_reasons[rkey] = reject_reasons.get(rkey, 0) + 1
                 if done % 200 == 0 or done == len(to_probe):
                     print(f"  [PROBE] {done}/{len(to_probe)} checked, {alive_probed} HD/4K playable")
